@@ -80,3 +80,16 @@ test('topics and quick signals', () => {
   assert.equal(looksGoodbye('thanks'), false);
   assert.equal(looksGoodbye('bye'), true);
 });
+
+import { buildSummary, textableNumber } from '../src/sms.js';
+test('end-of-call text lists the cited sections and nothing when none were cited', () => {
+  const body = buildSummary(['constitution:35', 'tenancy-lagos:13', 'nope:1']);
+  assert.ok(body);
+  assert.match(body!, /Section 35 of the Constitution/i);
+  assert.match(body!, /Section 13 of the Lagos Tenancy Law/i);
+  assert.ok(!/nope/.test(body!));
+  assert.ok(body!.length < 459, `too long for 3 SMS segments: ${body!.length}`);
+  assert.equal(buildSummary([]), null);
+  assert.ok(textableNumber('+2348012345678'));
+  assert.ok(!textableNumber('client:anonymous'));
+});

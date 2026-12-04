@@ -5,6 +5,7 @@
 import http from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { Call } from './agent.js';
+import { sendSummary } from './sms.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const PUBLIC_HOST = process.env.PUBLIC_HOST || ''; // e.g. wetin-hotline.onrender.com
@@ -46,6 +47,7 @@ type RelayIn =
 
 function handleRelay(ws: WebSocket) {
   let callSid = '?';
+  let caller: string | undefined;
   const log = (event: string, data?: unknown) => console.log(JSON.stringify({ t: new Date().toISOString(), callSid, event, data }));
   const send = (msg: object) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -66,6 +68,7 @@ function handleRelay(ws: WebSocket) {
     switch (m.type) {
       case 'setup':
         callSid = m.callSid;
+        caller = typeof m.from === 'string' ? m.from : undefined;
         log('setup', { from: m.from ? String(m.from).replace(/\d(?=\d{4})/g, '*') : undefined });
         break;
       case 'prompt':
@@ -88,6 +91,7 @@ function handleRelay(ws: WebSocket) {
   ws.on('close', () => {
     call.interrupt();
     log('closed', { cited: [...call.cited] });
+    if (caller) void sendSummary(caller, [...call.cited], log);
   });
 }
 
