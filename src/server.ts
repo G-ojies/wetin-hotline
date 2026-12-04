@@ -2,6 +2,7 @@
 //   POST /twiml  -> TwiML that connects the call to our WebSocket (set as the number's voice webhook)
 //   WS   /relay  -> ConversationRelay session: Twilio sends transcribed speech, we send text to speak
 //   GET  /health -> ok
+import './env.js';
 import http from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { Call } from './agent.js';
