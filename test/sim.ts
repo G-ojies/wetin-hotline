@@ -16,11 +16,20 @@ ws.send(JSON.stringify({ type: 'setup', callSid: 'CA-sim', from: '+2348000000000
 let turnStart = 0;
 let firstToken = 0;
 let turnDone: () => void = () => {};
+let tokensThisTurn = 0;
+let onToken: (() => void) | null = null;
+let afterInterrupt = 0;
+let interrupted = false;
 ws.on('message', (raw) => {
   const m = JSON.parse(String(raw));
   if (m.type === 'text') {
     if (m.token && !firstToken) firstToken = Date.now();
-    if (m.token) process.stdout.write(`  [${Date.now() - turnStart} ms] ${m.token}\n`);
+    if (m.token) {
+      tokensThisTurn++;
+      if (interrupted) afterInterrupt++;
+      process.stdout.write(`  [${Date.now() - turnStart} ms] ${interrupted ? '(AFTER INTERRUPT) ' : ''}${m.token}\n`);
+      onToken?.();
+    }
     if (m.last) turnDone();
   } else if (m.type === 'end') {
     console.log('  <end call>', m.handoffData);
@@ -36,9 +45,16 @@ for (const t of turns) {
   ws.send(JSON.stringify({ type: 'prompt', voicePrompt: t, last: true, lang: 'en-US' }));
   const nextIsInterrupt = turns[turns.indexOf(t) + 1] === '!interrupt';
   if (nextIsInterrupt) {
-    await new Promise((r) => setTimeout(r, 2500));
+    // cut in as soon as the first sentence of the answer (the token after the acknowledgement) arrives
+    tokensThisTurn = 0;
+    await new Promise<void>((r) => (onToken = () => tokensThisTurn >= 2 && r()));
+    onToken = null;
+    interrupted = true;
     console.log('  <caller interrupts>');
-    ws.send(JSON.stringify({ type: 'interrupt', utteranceUntilInterrupt: 'Okay', durationUntilInterruptMs: 800 }));
+    ws.send(JSON.stringify({ type: 'interrupt', utteranceUntilInterrupt: 'Okay, checking the law. Your', durationUntilInterruptMs: 1200 }));
+    await new Promise((r) => setTimeout(r, 4000));
+    console.log(`  (sentences spoken after the interrupt: ${afterInterrupt})`);
+    interrupted = false;
     continue;
   }
   await Promise.race([done, new Promise((r) => setTimeout(r, 30000))]);

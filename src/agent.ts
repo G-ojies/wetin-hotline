@@ -115,7 +115,10 @@ export class Call {
     }
     const u = parseJson(text);
     if (!u) this.log('router_fallback', { reason: text ? 'bad json' : 'timeout or error' });
-    return u ?? { lang: looksPidgin(words) ? 'pidgin' : 'english', intent: 'question', queries: [words], topic: '' };
+    // Fallback: search the caller's words together with their previous question, so a
+    // follow-up like "I mean he did it without a court order" keeps its subject.
+    const prev = [...this.history].reverse().find((m) => m.role === 'user')?.content;
+    return u ?? { lang: looksPidgin(words) ? 'pidgin' : 'english', intent: 'question', queries: prev ? [words, `${prev} ${words}`] : [words], topic: '' };
   }
 
   /** Handle one finished caller utterance. */
@@ -154,7 +157,9 @@ export class Call {
       return;
     }
 
-    const pinned = pinnedSections([words, ...u.queries, u.topic].join(' '));
+    const prevUser = this.history.filter((m) => m.role === 'user').slice(-2, -1).map((m) => m.content);
+    let pinned = pinnedSections([words, ...u.queries, u.topic].join(' '));
+    if (!pinned.topics.length && prevUser.length) pinned = pinnedSections(prevUser.join(' ')); // follow-up keeps the topic
     const found = search(u.queries.length ? u.queries : [words], 5);
     const ids = [...new Set([...pinned.sections, ...found.map((h) => h.section.id)])].slice(0, 9);
     const hits: Hit[] = ids.map((id) => ({ section: getSection(id)!, score: 0 }));
@@ -170,6 +175,7 @@ export class Call {
     let firstAt = 0;
     let dropped = 0;
     const emit = (sentence: string) => {
+      if (ctl.signal.aborted) return; // the caller cut in: say nothing more
       const chk = checkSentence(sentence, allowed);
       if (!chk.ok) {
         dropped++;
@@ -181,20 +187,28 @@ export class Call {
       this.speak(sentence, false);
     };
 
+    // If the answer is slow, say so once rather than leave the caller in silence.
+    const stillChecking = setTimeout(() => {
+      if (!firstAt && !ctl.signal.aborted) this.speak(u.lang === 'pidgin' ? 'I still dey check, abeg hold on.' : 'Still checking, one moment.', false);
+    }, Number(process.env.STILL_CHECKING_MS || 4000));
+    let failed = false;
     try {
       for await (const tok of streamChat(messages, { signal: ctl.signal })) {
         for (const s of buf.push(tok)) emit(s);
       }
       const rest = buf.flush();
-      if (rest) emit(rest);
+      if (rest && !ctl.signal.aborted) emit(rest);
     } catch (err) {
+      clearTimeout(stillChecking);
       if (ctl.signal.aborted) return;
+      failed = true;
       this.log('answer_error', String(err));
       this.speak(u.lang === 'pidgin' ? 'Sorry, network dey give me wahala. Abeg ask me again.' : 'Sorry, I had a problem there. Please ask me again.', false);
     }
+    clearTimeout(stillChecking);
     if (ctl.signal.aborted) return;
-    if (this.spokenThisTurn.length <= 1) {
-      // only the acknowledgement went out: nothing grounded survived
+    if (!firstAt && !failed) {
+      // the model answered, but no sentence survived the citation check
       this.speak(
         u.lang === 'pidgin'
           ? 'I no get correct law for that one for my book. Abeg try Legal Aid Council or lawyer.'
@@ -204,6 +218,7 @@ export class Call {
     }
     this.out.say('', true);
     this.history.push({ role: 'assistant', content: this.spokenThisTurn.slice(1).join(' ') });
+    // (index 0 is the acknowledgement)
     this.log('answered', { firstSentenceMs: firstAt ? firstAt - t0 : null, totalMs: Date.now() - t0, dropped });
     this.turn = null;
   }
