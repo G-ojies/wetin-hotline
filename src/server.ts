@@ -24,10 +24,13 @@ export function twiml(host: string): string {
     interruptible: 'any',
     dtmfDetection: 'true',
     language: process.env.RELAY_LANGUAGE || 'en-US',
-    transcriptionLanguage: process.env.RELAY_TRANSCRIPTION_LANGUAGE || 'en-NG',
-    transcriptionProvider: process.env.RELAY_TRANSCRIPTION_PROVIDER || 'Google',
     ttsProvider: process.env.RELAY_TTS_PROVIDER || 'ElevenLabs',
+    // Words Nigerian callers use that a US English model would otherwise mishear.
+    hints: process.env.RELAY_HINTS || 'wetin,dey,abeg,oga,wahala,comot,sabi,una,dem,landlord,quit notice,Police Act,ACJA,Lagos,Legal Aid Council',
   };
+  // Nigerian English is not in Twilio's documented language list, so it is opt-in: try it on a real call.
+  if (process.env.RELAY_TRANSCRIPTION_LANGUAGE) attrs.transcriptionLanguage = process.env.RELAY_TRANSCRIPTION_LANGUAGE;
+  if (process.env.RELAY_TRANSCRIPTION_PROVIDER) attrs.transcriptionProvider = process.env.RELAY_TRANSCRIPTION_PROVIDER;
   if (process.env.RELAY_VOICE) attrs.voice = process.env.RELAY_VOICE;
   if (process.env.RELAY_SPEECH_MODEL) attrs.speechModel = process.env.RELAY_SPEECH_MODEL;
   const a = Object.entries(attrs).map(([k, v]) => `${k}="${esc(v)}"`).join(' ');

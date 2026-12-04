@@ -9,7 +9,11 @@ const BASE_URL = process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1';
 const API_KEY = process.env.LLM_API_KEY || process.env.GROQ_API_KEY || '';
 const MODELS = (process.env.LLM_MODELS || 'openai/gpt-oss-20b,qwen/qwen3.8-27b,openai/gpt-oss-120b').split(',').map((s) => s.trim()).filter(Boolean);
 
-const client = new OpenAI({ baseURL: BASE_URL, apiKey: API_KEY, maxRetries: 0, timeout: 20_000 });
+let client: OpenAI | null = null;
+function llm(): OpenAI {
+  if (!API_KEY) throw new Error('no model key: set GROQ_API_KEY (or LLM_API_KEY)');
+  return (client ??= new OpenAI({ baseURL: BASE_URL, apiKey: API_KEY, maxRetries: 0, timeout: 20_000 }));
+}
 
 /** A model that has not produced its first words by then is skipped for the next one. */
 const FIRST_TOKEN_MS = Number(process.env.FIRST_TOKEN_MS || 5000);
@@ -36,7 +40,7 @@ export async function* streamChat(messages: Msg[], opts: StreamOpts = {}): Async
         max_completion_tokens: opts.maxTokens ?? 500,
       };
       if (model.startsWith('openai/gpt-oss')) params.reasoning_effort = 'low';
-      const stream = (await client.chat.completions.create(params as never, { signal })) as unknown as AsyncIterable<{
+      const stream = (await llm().chat.completions.create(params as never, { signal })) as unknown as AsyncIterable<{
         choices: { delta?: { content?: string | null } }[];
       }>;
       opts.onModel?.(model);
