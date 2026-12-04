@@ -1,0 +1,33 @@
+{
+  "name": "wetin-hotline",
+  "version": "0.1.0",
+  "description": "A phone hotline that tells people in Nigeria their rights, grounded in Nigerian statutes. Twilio ConversationRelay + Groq.",
+  "main": "src/server.ts",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "sim": "tsx test/sim.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "minisearch": "^7.2.0",
+    "openai": "^7.69.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  }
+}

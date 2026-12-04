@@ -1,0 +1,227 @@
+// One phone call. Transport-agnostic: it receives the caller's words and sends spoken text
+// through `say`. The ConversationRelay WebSocket (server.ts) and the local simulator both drive it.
+import { search, getSection, type Hit } from './corpus.js';
+import { checkSentence, spokenLabel, SentenceBuffer } from './citations.js';
+import { streamChat, type Msg } from './llm.js';
+import { pinnedSections, looksPidgin, looksGoodbye } from './topics.js';
+
+export type Lang = 'english' | 'pidgin';
+
+export type Understanding = {
+  lang: Lang;
+  intent: 'question' | 'urgent' | 'goodbye' | 'smalltalk' | 'unclear';
+  queries: string[]; // legal-English search phrases
+  topic: string;
+};
+
+export type Out = {
+  /** Speak text. `last` marks the end of this turn. */
+  say: (text: string, last: boolean) => void;
+  /** End the call after the current speech. */
+  end: (reason: string) => void;
+  log?: (event: string, data?: unknown) => void;
+};
+
+const UNDERSTAND_PROMPT = `You route calls to a Nigerian know-your-rights phone hotline. Read the caller's latest words (they may speak Nigerian Pidgin or English) and the recent conversation. Reply with JSON only:
+{"lang":"english"|"pidgin","intent":"question"|"urgent"|"goodbye"|"smalltalk"|"unclear","topic":"<3-6 words>","queries":["<2 to 4 short search phrases in formal legal English>"]}
+- "urgent": something is happening right now or about to (police arresting or detaining them or someone, landlord throwing them out today, being beaten, phone seized at a checkpoint).
+- queries must use words a statute would use, e.g. "arrested person right to remain silent", "bail suspect arrested without warrant", "notice to quit yearly tenant", "wages payment employer", "police search phone without warrant". Translate Pidgin: "carry go station" = arrest and detention; "landlord wan pursue me" = recovery of premises / notice to quit; "oga no pay me" = wages.
+- lang describes ONLY the caller's latest words: "pidgin" if they used Pidgin, else "english" (even if earlier turns were Pidgin).`;
+
+const ANSWER_PROMPT = (lang: Lang, urgent: boolean, sources: string) => `You are Wetin, a phone hotline that tells people in Nigeria their rights under Nigerian law. You are speaking on a live phone call, so:
+- Answer in ${lang === 'pidgin' ? 'Nigerian Pidgin, warm and plain, the way people talk in Lagos or Benin' : 'plain Nigerian English, warm and simple'}.
+- Keep it short: 2 to 4 sentences, about 60 words. No lists, no headings, no symbols, no brackets, no URLs. Say numbers as words a person would say.
+- ${urgent ? 'This is happening now. Start with the single most useful thing they can do or say right now, then the law that backs it.' : 'Give the direct answer first, then the law that backs it.'}
+- Use ONLY the sections below. When you cite one, use its label exactly as written, with the section number in digits, for example "section 35 of the Constitution". Never cite any other section or law. If the sections do not answer the question, say you don't have that law and suggest the Legal Aid Council or a lawyer.
+- You are not a lawyer and this is general information, but do not repeat that every turn; say it once, briefly, only when advising a big step.
+- End by asking one short follow-up question only if it would really help.
+
+Sections you may use:
+${sources}`;
+
+/** Past this, search on the caller's own words instead of waiting for the router. */
+const ROUTER_TIMEOUT_MS = Number(process.env.ROUTER_TIMEOUT_MS || 2500);
+
+const ACKS: Record<Lang, string[]> = {
+  english: ['Okay, let me check the law on that.', 'Alright, one moment while I check.', 'Okay, checking the law.'],
+  pidgin: ['Okay, make I check wetin the law talk.', 'Hold on small, make I check am.', 'Okay o, make I check the law.'],
+};
+
+function pick<T>(xs: T[]): T {
+  return xs[Math.floor(Math.random() * xs.length)]!;
+}
+
+function parseJson(text: string): Understanding | null {
+  const a = text.indexOf('{');
+  const b = text.lastIndexOf('}');
+  if (a < 0 || b < a) return null;
+  try {
+    const j = JSON.parse(text.slice(a, b + 1));
+    return {
+      lang: j.lang === 'pidgin' ? 'pidgin' : 'english',
+      intent: ['question', 'urgent', 'goodbye', 'smalltalk', 'unclear'].includes(j.intent) ? j.intent : 'question',
+      queries: Array.isArray(j.queries) ? j.queries.filter((q: unknown) => typeof q === 'string').slice(0, 4) : [],
+      topic: String(j.topic ?? ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function sourcesBlock(hits: Hit[]): string {
+  return hits
+    .map((h) => `[${spokenLabel(h.section.id)}] (${h.section.title})\n${h.section.text.slice(0, 900)}`)
+    .join('\n\n');
+}
+
+export class Call {
+  history: Msg[] = [];
+  lang: Lang = 'english';
+  private turn: AbortController | null = null;
+  private spokenThisTurn: string[] = [];
+  /** Sections cited during the call, for the optional text-message summary. */
+  cited = new Set<string>();
+
+  constructor(private out: Out) {}
+
+  private log(e: string, d?: unknown) {
+    this.out.log?.(e, d);
+  }
+
+  /** The caller interrupted while we were speaking. Stop, and keep only what they heard. */
+  interrupt(heardUntil?: string) {
+    if (!this.turn) return;
+    this.turn.abort();
+    this.turn = null;
+    const heard = heardUntil?.trim() || this.spokenThisTurn.join(' ');
+    if (heard) this.history.push({ role: 'assistant', content: heard + ' (interrupted)' });
+    this.log('interrupted', { heard });
+  }
+
+  async understand(words: string, signal: AbortSignal): Promise<Understanding> {
+    const recent = this.history.slice(-4).map((m) => `${m.role === 'user' ? 'Caller' : 'Wetin'}: ${m.content}`).join('\n');
+    let text = '';
+    try {
+      for await (const t of streamChat(
+        [
+          { role: 'system', content: UNDERSTAND_PROMPT },
+          { role: 'user', content: `${recent ? `Recent conversation:\n${recent}\n\n` : ''}Caller's latest words: ${words}` },
+        ],
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(ROUTER_TIMEOUT_MS)]), maxTokens: 300 },
+      ))
+        text += t;
+    } catch (err) {
+      this.log('understand_error', String(err));
+    }
+    const u = parseJson(text);
+    if (!u) this.log('router_fallback', { reason: text ? 'bad json' : 'timeout or error' });
+    return u ?? { lang: looksPidgin(words) ? 'pidgin' : 'english', intent: 'question', queries: [words], topic: '' };
+  }
+
+  /** Handle one finished caller utterance. */
+  async onPrompt(words: string) {
+    this.interrupt(); // a new question always replaces any answer still streaming
+    const ctl = new AbortController();
+    this.turn = ctl;
+    this.spokenThisTurn = [];
+    const t0 = Date.now();
+
+    // Instant paths: no model needed to say goodbye, and the acknowledgement goes out at once
+    // (in the caller's language) to cover the search and the first words of the answer.
+    const quickLang: Lang = looksPidgin(words) ? 'pidgin' : 'english';
+    if (looksGoodbye(words)) {
+      this.history.push({ role: 'user', content: words });
+      return this.goodbye(quickLang);
+    }
+    const ack = pick(ACKS[quickLang]);
+    this.speak(ack, false);
+
+    const u = await this.understand(words, ctl.signal);
+    if (ctl.signal.aborted) return;
+    this.lang = u.lang;
+    this.history.push({ role: 'user', content: words });
+    this.log('understood', { ...u, ms: Date.now() - t0 });
+
+    if (u.intent === 'goodbye') return this.goodbye(u.lang, true);
+    if (u.intent === 'smalltalk' || u.intent === 'unclear') {
+      const msg =
+        u.lang === 'pidgin'
+          ? 'I fit tell you your right for police matter, landlord, work, data and more. Wetin dey happen?'
+          : 'I can tell you your rights with the police, your landlord, your job, your data and more. What is happening?';
+      this.speak(msg, true);
+      this.history.push({ role: 'assistant', content: msg });
+      this.turn = null;
+      return;
+    }
+
+    const pinned = pinnedSections([words, ...u.queries, u.topic].join(' '));
+    const found = search(u.queries.length ? u.queries : [words], 5);
+    const ids = [...new Set([...pinned.sections, ...found.map((h) => h.section.id)])].slice(0, 9);
+    const hits: Hit[] = ids.map((id) => ({ section: getSection(id)!, score: 0 }));
+    const allowed = new Set(ids);
+    this.log('retrieved', { topics: pinned.topics, ids });
+
+    const messages: Msg[] = [
+      { role: 'system', content: ANSWER_PROMPT(u.lang, u.intent === 'urgent', sourcesBlock(hits)) },
+      ...this.history.slice(-8),
+    ];
+
+    const buf = new SentenceBuffer();
+    let firstAt = 0;
+    let dropped = 0;
+    const emit = (sentence: string) => {
+      const chk = checkSentence(sentence, allowed);
+      if (!chk.ok) {
+        dropped++;
+        this.log('dropped_sentence', { sentence, unsupported: chk.unsupported });
+        return;
+      }
+      chk.cited.forEach((id) => this.cited.add(id));
+      if (!firstAt) firstAt = Date.now();
+      this.speak(sentence, false);
+    };
+
+    try {
+      for await (const tok of streamChat(messages, { signal: ctl.signal })) {
+        for (const s of buf.push(tok)) emit(s);
+      }
+      const rest = buf.flush();
+      if (rest) emit(rest);
+    } catch (err) {
+      if (ctl.signal.aborted) return;
+      this.log('answer_error', String(err));
+      this.speak(u.lang === 'pidgin' ? 'Sorry, network dey give me wahala. Abeg ask me again.' : 'Sorry, I had a problem there. Please ask me again.', false);
+    }
+    if (ctl.signal.aborted) return;
+    if (this.spokenThisTurn.length <= 1) {
+      // only the acknowledgement went out: nothing grounded survived
+      this.speak(
+        u.lang === 'pidgin'
+          ? 'I no get correct law for that one for my book. Abeg try Legal Aid Council or lawyer.'
+          : "I don't have the right law for that in my records. The Legal Aid Council or a lawyer can help.",
+        false,
+      );
+    }
+    this.out.say('', true);
+    this.history.push({ role: 'assistant', content: this.spokenThisTurn.slice(1).join(' ') });
+    this.log('answered', { firstSentenceMs: firstAt ? firstAt - t0 : null, totalMs: Date.now() - t0, dropped });
+    this.turn = null;
+  }
+
+  private goodbye(lang: Lang, _afterAck = false) {
+    const bye = lang === 'pidgin' ? 'Alright, take care of yourself. Call Wetin any time.' : 'Alright, take care. You can call Wetin any time.';
+    this.speak(bye, true);
+    this.out.end('caller said goodbye');
+    this.turn = null;
+  }
+
+  private speak(text: string, last: boolean) {
+    this.spokenThisTurn.push(text);
+    this.out.say(text + ' ', last);
+  }
+
+  /** The labels of the sections cited during this call, for an end-of-call summary. */
+  citedLabels(): { id: string; label: string; url: string }[] {
+    return [...this.cited].map((id) => ({ id, label: spokenLabel(id), url: getSection(id)?.url ?? '' }));
+  }
+}

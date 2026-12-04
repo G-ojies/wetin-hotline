@@ -1,0 +1,51 @@
+// The situations people call about most. When a call matches one, its core sections are always
+// put in front of the model, so a frightened caller gets the basics right even if search ranks
+// something else higher. Section ids are checked against the corpus by the tests.
+
+export type Topic = { name: string; match: RegExp; sections: string[] };
+
+export const TOPICS: Topic[] = [
+  {
+    name: 'arrest',
+    match: /\b(arrest|detain|detention|custody|cell|station|carry (?:me|am|him|her|dem) go|lock (?:me|am|him|her) up|bail|remand|police|SARS|handcuff)/i,
+    // liberty (silence, lawyer, court within 24 or 48 hours), told why, humane treatment,
+    // police bail, no arrest in place of someone else, remedy if held too long
+    sections: ['constitution:35', 'acja:6', 'police-act:35', 'acja:8', 'acja:30', 'acja:7', 'police-act:64'],
+  },
+  {
+    name: 'search',
+    match: /\b(search|check my phone|my phone|checkpoint|seize|seized|collect (?:my|am)|warrant)/i,
+    sections: ['constitution:37', 'police-act:50', 'police-act:51', 'police-act:58'],
+  },
+  {
+    name: 'beating',
+    match: /\b(beat|beating|slap|torture|flog|wound|injur|assault)/i,
+    sections: ['constitution:34', 'police-act:37', 'acja:8'],
+  },
+  {
+    name: 'tenancy',
+    match: /\b(landlord|tenant|rent|evict|quit notice|notice to quit|pursue me|comot for (?:the )?house|lock (?:my|the) (?:shop|house|door)|agent)/i,
+    sections: ['tenancy-lagos:13', 'tenancy-lagos:8', 'tenancy-lagos:4', 'tenancy-lagos:18', 'tenancy-lagos:37'],
+  },
+  {
+    name: 'work',
+    match: /\b(salary|wage|wages|pay me|paid|oga|boss|employer|sack|fired|dismiss|overtime|annual leave|sick leave|maternity|pregnan)/i,
+    sections: ['labour-act:15', 'labour-act:11', 'labour-act:5', 'labour-act:13', 'labour-act:18', 'labour-act:54'],
+  },
+];
+
+export function pinnedSections(text: string): { topics: string[]; sections: string[] } {
+  const topics = TOPICS.filter((t) => t.match.test(text));
+  return { topics: topics.map((t) => t.name), sections: [...new Set(topics.flatMap((t) => t.sections))] };
+}
+
+// Cheap, instant signals so the call never waits on a model for the obvious things.
+const PIDGIN = /\b(wetin|dey|wan|abeg|oga|una|dem|sabi|comot|wahala|na im|e don|no fit|i fit|make i|how far|abi|sef|o+)\b/i;
+export function looksPidgin(text: string): boolean {
+  return (text.match(new RegExp(PIDGIN, 'gi')) ?? []).length >= 1 && /\b(wetin|dey|wan|abeg|una|dem|sabi|comot|wahala|fit|make)\b/i.test(text);
+}
+
+export function looksGoodbye(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[.!?,]/g, '');
+  return /^(ok(ay)?\s+)?(thank(s| you)( so much| very much)?\s*)?(bye( bye)?|goodbye|that'?s all|na im be that|i don hear|e do)$/.test(t) || /^(ok(ay)? )?(thank(s| you)[a-z ]*)?(bye( bye)?|goodbye)$/.test(t);
+}
