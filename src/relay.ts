@@ -1,7 +1,8 @@
 // One ConversationRelay session, independent of the WebSocket library, so the Node server
-// (server.ts) and the Deno Deploy entry (deno/main.ts) share it.
+// (server.ts) and the Cloudflare Durable Object (cloudflare/worker.ts) share it.
 import { Call } from './agent.js';
 import { sendSummary } from './sms.js';
+import { warmCorpus } from './corpus.js';
 
 export const WELCOME =
   process.env.WELCOME ||
@@ -64,6 +65,7 @@ export function relaySession(io: { send: (data: string) => void; isOpen: () => b
         caller = typeof m.from === 'string' ? m.from : undefined;
         log('setup', { from: m.from ? String(m.from).replace(/\d(?=\d{4})/g, '*') : undefined });
         call.armIdle(WELCOME.split(/\s+/).length); // the welcome greeting is playing now
+        warmCorpus(); // build the search index while the greeting plays (first call only)
         break;
       case 'prompt':
         if (m.last === false) break; // partial transcript; wait for the full utterance
@@ -86,7 +88,8 @@ export function relaySession(io: { send: (data: string) => void; isOpen: () => b
   const onClose = () => {
     call.hangup();
     log('closed', { cited: [...call.cited] });
-    if (caller) void sendSummary(caller, [...call.cited], log);
+    // Returned so a host that may stop the process after close (Cloudflare) can wait for the text.
+    return caller ? sendSummary(caller, [...call.cited], log) : Promise.resolve();
   };
   return { onMessage, onClose };
 }

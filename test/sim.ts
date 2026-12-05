@@ -5,11 +5,16 @@ import WebSocket from 'ws';
 import { startServer } from '../src/server.js';
 
 const turns = process.argv.slice(2);
-const server = startServer(0);
-await new Promise((r) => server.once('listening', r));
-const port = (server.address() as { port: number }).port;
+// RELAY_URL=ws://127.0.0.1:8787/relay talks to another host (e.g. wrangler dev) instead of a local Node server.
+let server: ReturnType<typeof startServer> | null = null;
+let url = process.env.RELAY_URL || '';
+if (!url) {
+  server = startServer(0);
+  await new Promise((r) => server!.once('listening', r));
+  url = `ws://127.0.0.1:${(server.address() as { port: number }).port}/relay`;
+}
 
-const ws = new WebSocket(`ws://127.0.0.1:${port}/relay`);
+const ws = new WebSocket(url);
 await new Promise((r) => ws.once('open', r));
 ws.send(JSON.stringify({ type: 'setup', callSid: 'CA-sim', from: '+2348000000000', to: '+15550000000' }));
 

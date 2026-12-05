@@ -1,0 +1,15 @@
+// Deploy: npx wrangler deploy (from this folder). Secrets: npx wrangler secret put GROQ_API_KEY
+// (and TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, SMS_FROM for the end-of-call text).
+// Local: put the same keys in .dev.vars and run npx wrangler dev.
+{
+  "name": "wetin-hotline",
+  "main": "worker.ts",
+  "compatibility_date": "2025-09-15",
+  // nodejs_compat also fills process.env from vars and secrets, which src/ reads.
+  "compatibility_flags": ["nodejs_compat"],
+  "rules": [{ "type": "Text", "globs": ["**/corpus.json"], "fallthrough": false }],
+  "durable_objects": { "bindings": [{ "name": "CALLS", "class_name": "CallSession" }] },
+  // The free plan only offers SQLite-backed Durable Objects (we store nothing in it).
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CallSession"] }],
+  "observability": { "enabled": true }
+}

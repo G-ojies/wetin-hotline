@@ -60,6 +60,20 @@ http://localhost:8080`), then in the Twilio Console:
 
 Call the number.
 
+### Or run it on Cloudflare Workers
+
+`cloudflare/` runs the same call code on Workers, with one Durable Object per call holding the
+WebSocket. It never sleeps between calls. Wrangler needs Node 22 or newer.
+
+```sh
+cd cloudflare && npm install
+npx wrangler secret put GROQ_API_KEY   # plus TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, SMS_FROM for texts
+npx wrangler deploy                    # then point the Twilio webhook at https://<worker-host>/twiml
+```
+
+For local runs, `npx wrangler dev` reads the keys from `cloudflare/.dev.vars`, and
+`RELAY_URL=ws://127.0.0.1:8787/relay npm run sim -- "..."` calls it from the simulator.
+
 ### Try it without a phone
 
 The simulator plays a caller against the real server and prints what the agent would say, with

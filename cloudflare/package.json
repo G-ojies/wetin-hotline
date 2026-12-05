@@ -1,0 +1,14 @@
+{
+  "name": "wetin-hotline-cloudflare",
+  "private": true,
+  "description": "Cloudflare Workers + Durable Objects entry for the Wetin hotline (backup host). Reuses ../src.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "wrangler deploy --dry-run --outdir dist"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

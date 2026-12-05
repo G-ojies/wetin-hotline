@@ -18,15 +18,50 @@ export type Section = {
 
 type Chunk = { id: string; sectionId: string; statute: string; statuteShort: string; title: string; text: string };
 
-const CORPUS_PATH = new URL('../data/corpus.json', import.meta.url);
-export const SECTIONS: Section[] = JSON.parse(readFileSync(CORPUS_PATH, 'utf8'));
-const BY_ID = new Map(SECTIONS.map((s) => [s.id, s]));
+// The corpus is parsed and indexed on first use, not at import: building the index takes
+// about half a second, which must not land in a host's startup budget (Cloudflare Workers).
+// Node reads data/corpus.json from disk; another host can hand in the text with setCorpusSource.
+let source: () => string = () => readFileSync(new URL('../data/corpus.json', import.meta.url), 'utf8');
 
-export function getSection(id: string): Section | undefined {
-  return BY_ID.get(id);
+/** Replace where the corpus JSON comes from. Call before the first search. */
+export function setCorpusSource(load: () => string) {
+  source = load;
 }
 
-export const STATUTES = [...new Map(SECTIONS.map((s) => [s.statute, { key: s.statute, short: s.statuteShort, name: s.statuteName }])).values()];
+type Loaded = {
+  sections: Section[];
+  byId: Map<string, Section>;
+  chunkById: Map<string, Chunk>;
+  index: MiniSearch<Chunk>;
+};
+let loaded: Loaded | null = null;
+
+function corpus(): Loaded {
+  if (loaded) return loaded;
+  const sections: Section[] = JSON.parse(source());
+  const chunks = sections.filter((s) => !NON_RETRIEVABLE.test(s.title.trim())).flatMap(chunk);
+  const index = new MiniSearch<Chunk>({
+    fields: ['text', 'title', 'statuteShort'],
+    storeFields: ['sectionId', 'statute'],
+    searchOptions: { boost: { title: 3 }, prefix: true, fuzzy: 0.15, combineWith: 'OR' },
+  });
+  index.addAll(chunks);
+  loaded = { sections, byId: new Map(sections.map((s) => [s.id, s])), chunkById: new Map(chunks.map((c) => [c.id, c])), index };
+  return loaded;
+}
+
+/** Build the index now (e.g. while the welcome greeting plays) so the first answer is not slowed. */
+export function warmCorpus(): void {
+  corpus();
+}
+
+export function allSections(): Section[] {
+  return corpus().sections;
+}
+
+export function getSection(id: string): Section | undefined {
+  return corpus().byId.get(id);
+}
 
 /** Long sections are split at subsection boundaries so a match points at the right part. */
 function chunk(s: Section): Chunk[] {
@@ -47,25 +82,17 @@ function chunk(s: Section): Chunk[] {
 
 // Definition and citation sections match almost any query; keep them out of retrieval.
 const NON_RETRIEVABLE = /^(interpretations?|citation|short title|definitions?)$/i;
-const CHUNKS = SECTIONS.filter((s) => !NON_RETRIEVABLE.test(s.title.trim())).flatMap(chunk);
-const CHUNK_BY_ID = new Map(CHUNKS.map((c) => [c.id, c]));
-
-const index = new MiniSearch<Chunk>({
-  fields: ['text', 'title', 'statuteShort'],
-  storeFields: ['sectionId', 'statute'],
-  searchOptions: { boost: { title: 3 }, prefix: true, fuzzy: 0.15, combineWith: 'OR' },
-});
-index.addAll(CHUNKS);
 
 export type Hit = { section: Section; score: number };
 
 /** Best sections for one or more queries, merged per section. */
 export function search(queries: string[], limit = 6): Hit[] {
+  const { index, chunkById, byId } = corpus();
   const agg = new Map<string, number>();
   for (const q of queries) {
     if (!q?.trim()) continue;
     for (const r of index.search(q).slice(0, 40)) {
-      const sid = CHUNK_BY_ID.get(r.id)!.sectionId;
+      const sid = chunkById.get(r.id)!.sectionId;
       const prev = agg.get(sid);
       agg.set(sid, prev === undefined ? r.score : Math.max(prev, r.score) + Math.min(prev, r.score) * 0.3);
     }
@@ -73,5 +100,5 @@ export function search(queries: string[], limit = 6): Hit[] {
   return [...agg.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
-    .map(([id, score]) => ({ section: BY_ID.get(id)!, score }));
+    .map(([id, score]) => ({ section: byId.get(id)!, score }));
 }

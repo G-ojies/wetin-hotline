@@ -38,7 +38,7 @@ export async function sendSummary(to: string, cited: string[], log: (e: string, 
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, {
       method: 'POST',
       headers: {
-        authorization: 'Basic ' + Buffer.from(`${SID}:${TOKEN}`).toString('base64'),
+        authorization: 'Basic ' + btoa(`${SID}:${TOKEN}`),
         'content-type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({ To: to, From: FROM, Body: body }),
