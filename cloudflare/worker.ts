@@ -8,12 +8,14 @@ import { DurableObject } from 'cloudflare:workers';
 import corpusText from '../data/corpus.json'; // bundled as text (see "rules" in wrangler.jsonc)
 import { setCorpusSource } from '../src/corpus.js';
 import { relaySession, twiml } from '../src/relay.js';
+import { validTwilioRequest } from '../src/twilio-signature.js';
 
 setCorpusSource(() => corpusText as unknown as string);
 
 type Env = {
   CALLS: DurableObjectNamespace;
   PUBLIC_HOST?: string;
+  TWILIO_AUTH_TOKEN?: string;
 };
 
 export class CallSession extends DurableObject<Env> {
@@ -40,11 +42,20 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/health') return new Response('ok');
+    // With TWILIO_AUTH_TOKEN set, only requests signed by Twilio may start a call.
+    const token = env.TWILIO_AUTH_TOKEN || '';
+    const signature = req.headers.get('x-twilio-signature');
     if (url.pathname === '/twiml') {
+      if (token) {
+        const params: Record<string, string> = {};
+        if (req.method === 'POST') for (const [k, v] of (await req.formData()).entries()) params[k] = String(v);
+        if (!(await validTwilioRequest(token, signature, req.url, params))) return new Response('forbidden', { status: 403 });
+      }
       return new Response(twiml(env.PUBLIC_HOST || url.host), { headers: { 'content-type': 'text/xml' } });
     }
     if (url.pathname === '/relay') {
       if (req.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
+      if (token && !(await validTwilioRequest(token, signature, req.url))) return new Response('forbidden', { status: 403 });
       return env.CALLS.get(env.CALLS.newUniqueId()).fetch(req);
     }
     return new Response('not found', { status: 404 });

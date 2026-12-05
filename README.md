@@ -103,7 +103,7 @@ npm run typecheck
 | `RELAY_LANGUAGE`, `RELAY_TRANSCRIPTION_LANGUAGE`, `RELAY_TRANSCRIPTION_PROVIDER`, `RELAY_SPEECH_MODEL` | Speech recognition settings |
 | `RELAY_TTS_PROVIDER`, `RELAY_VOICE` | Text-to-speech settings |
 | `RELAY_HINTS` | Words to help recognition (Pidgin words and statute names by default) |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `SMS_FROM` | Enable the end-of-call text message |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `SMS_FROM` | Enable the end-of-call text message. `TWILIO_AUTH_TOKEN` also turns on signature checks: only requests signed by Twilio (`X-Twilio-Signature`) can fetch TwiML or open a call WebSocket |
 | `ROUTER_TIMEOUT_MS`, `FIRST_TOKEN_MS`, `IDLE_MS`, `STILL_CHECKING_MS` | Latency safeguards |
 | `QUIET_LINE_MS` | Silence after the agent finishes speaking before it asks "are you still there?" (default 10000) |
 

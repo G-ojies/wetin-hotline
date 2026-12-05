@@ -90,4 +90,5 @@ and the simulator. Both hosts share `src/relay.ts`, so the call behaves identica
 | `src/corpus.ts` | Loads the statute data on first use and runs BM25 search |
 | `src/llm.ts` | Streaming chat over any OpenAI-compatible API, with model fallback and timeouts |
 | `src/sms.ts` | End-of-call text summary |
+| `src/twilio-signature.ts` | Checks `X-Twilio-Signature`, so only Twilio can start a call session |
 | `test/sim.ts` | Call simulator: plays a caller against the real server, with timings and interrupts |
