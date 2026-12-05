@@ -56,6 +56,7 @@
 | Stream stalls mid-answer | 6 s idle timeout, then a short apology |
 | Router is slow | 2.5 s cap, then search on the caller's own words |
 | Caller interrupts | Stream aborted, nothing more is spoken, history trimmed to what was heard |
+| Caller goes quiet | After the answer's speaking time plus 10 s, one "are you still there?"; if still silent, a short goodbye and the call ends |
 
 ## Why the citation check matters
 

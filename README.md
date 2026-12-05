@@ -31,6 +31,8 @@ a landlord or an employer. A voice call works on any phone, with no data, no app
   while the law is looked up. Slow or failing models are skipped automatically.
 - **Real interruptions.** If the caller talks over the agent, it stops at once, remembers only
   what the caller actually heard, and answers the new question.
+- **No hanging on a silent line.** If the caller goes quiet, the agent checks once whether
+  they are still there, then says goodbye and ends the call.
 - **Follow-ups keep their subject.** "I mean he locked it without a court order" is understood
   as part of the landlord question before it.
 - **Text summary.** At the end of the call the caller gets an SMS listing the sections cited.
@@ -89,6 +91,7 @@ npm run typecheck
 | `RELAY_HINTS` | Words to help recognition (Pidgin words and statute names by default) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `SMS_FROM` | Enable the end-of-call text message |
 | `ROUTER_TIMEOUT_MS`, `FIRST_TOKEN_MS`, `IDLE_MS`, `STILL_CHECKING_MS` | Latency safeguards |
+| `QUIET_LINE_MS` | Silence after the agent finishes speaking before it asks "are you still there?" (default 10000) |
 
 ## Data
 

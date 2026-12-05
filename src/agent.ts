@@ -39,6 +39,20 @@ const ANSWER_PROMPT = (lang: Lang, urgent: boolean, sources: string) => `You are
 Sections you may use:
 ${sources}`;
 
+/** Quiet time after Wetin stops talking before it checks the caller is still there. */
+const QUIET_LINE_MS = Number(process.env.QUIET_LINE_MS || 10000);
+/** Rough speaking time per word for the TTS voice (about 160 words a minute). */
+const MS_PER_WORD = 380;
+
+const NUDGE: Record<Lang, string> = {
+  english: 'Are you still there? You can ask me anything about your rights.',
+  pidgin: 'You still dey there? Ask me anything about your right.',
+};
+const IDLE_BYE: Record<Lang, string> = {
+  english: "I can't hear you, so I will end the call now. Call Wetin again any time.",
+  pidgin: 'I no dey hear you, so I go end the call now. Call Wetin again any time.',
+};
+
 /** Past this, search on the caller's own words instead of waiting for the router. */
 const ROUTER_TIMEOUT_MS = Number(process.env.ROUTER_TIMEOUT_MS || 2500);
 
@@ -82,7 +96,64 @@ export class Call {
   /** Sections cited during the call, for the optional text-message summary. */
   cited = new Set<string>();
 
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private nudges = 0;
+  private ended = false;
+
   constructor(private out: Out) {}
+
+  /**
+   * Start the quiet-line timer once Wetin has finished a turn. ConversationRelay does not say
+   * when playback ends, so the wait is the estimated speaking time of `spokenWords` plus QUIET_LINE_MS.
+   * First time: a short "are you still there?". Second time: a polite goodbye and hang up.
+   */
+  armIdle(spokenWords: number) {
+    this.clearIdle();
+    if (this.ended) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.turn || this.ended) return;
+      if (this.nudges === 0) {
+        this.nudges++;
+        this.log('idle_nudge');
+        const msg = NUDGE[this.lang];
+        this.out.say(msg + ' ', true);
+        this.armIdle(msg.split(/\s+/).length);
+      } else {
+        this.log('idle_hangup');
+        this.out.say(IDLE_BYE[this.lang] + ' ', true);
+        this.finish('caller silent');
+      }
+    }, QUIET_LINE_MS + spokenWords * MS_PER_WORD);
+  }
+
+  private clearIdle() {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  /** The caller pressed a key or the line closed: stop the quiet-line timer. */
+  activity() {
+    this.clearIdle();
+    this.nudges = 0;
+  }
+
+  /** The WebSocket closed. Stop everything. */
+  hangup() {
+    this.ended = true;
+    this.clearIdle();
+    this.interrupt();
+  }
+
+  private finish(reason: string) {
+    this.ended = true;
+    this.clearIdle();
+    this.out.end(reason);
+  }
+
+  private turnWords() {
+    return this.spokenThisTurn.join(' ').split(/\s+/).filter(Boolean).length;
+  }
 
   private log(e: string, d?: unknown) {
     this.out.log?.(e, d);
@@ -90,6 +161,7 @@ export class Call {
 
   /** The caller interrupted while we were speaking. Stop, and keep only what they heard. */
   interrupt(heardUntil?: string) {
+    this.clearIdle();
     if (!this.turn) return;
     this.turn.abort();
     this.turn = null;
@@ -124,6 +196,7 @@ export class Call {
   /** Handle one finished caller utterance. */
   async onPrompt(words: string) {
     this.interrupt(); // a new question always replaces any answer still streaming
+    this.activity();
     const ctl = new AbortController();
     this.turn = ctl;
     this.spokenThisTurn = [];
@@ -154,6 +227,7 @@ export class Call {
       this.speak(msg, true);
       this.history.push({ role: 'assistant', content: msg });
       this.turn = null;
+      this.armIdle(this.turnWords());
       return;
     }
 
@@ -221,12 +295,13 @@ export class Call {
     // (index 0 is the acknowledgement)
     this.log('answered', { firstSentenceMs: firstAt ? firstAt - t0 : null, totalMs: Date.now() - t0, dropped });
     this.turn = null;
+    this.armIdle(this.turnWords());
   }
 
   private goodbye(lang: Lang, _afterAck = false) {
     const bye = lang === 'pidgin' ? 'Alright, take care of yourself. Call Wetin any time.' : 'Alright, take care. You can call Wetin any time.';
     this.speak(bye, true);
-    this.out.end('caller said goodbye');
+    this.finish('caller said goodbye');
     this.turn = null;
   }
 

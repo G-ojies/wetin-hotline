@@ -71,6 +71,7 @@ function handleRelay(ws: WebSocket) {
         callSid = m.callSid;
         caller = typeof m.from === 'string' ? m.from : undefined;
         log('setup', { from: m.from ? String(m.from).replace(/\d(?=\d{4})/g, '*') : undefined });
+        call.armIdle(WELCOME.split(/\s+/).length); // the welcome greeting is playing now
         break;
       case 'prompt':
         if (m.last === false) break; // partial transcript; wait for the full utterance
@@ -82,6 +83,7 @@ function handleRelay(ws: WebSocket) {
         break;
       case 'dtmf':
         log('dtmf', m.digit);
+        call.activity();
         if (m.digit === '0') void call.onPrompt('Please repeat what you just said, more slowly.');
         break;
       case 'error':
@@ -90,7 +92,7 @@ function handleRelay(ws: WebSocket) {
     }
   });
   ws.on('close', () => {
-    call.interrupt();
+    call.hangup();
     log('closed', { cited: [...call.cited] });
     if (caller) void sendSummary(caller, [...call.cited], log);
   });
