@@ -26,11 +26,17 @@ const UNDERSTAND_PROMPT = `You route calls to a Nigerian know-your-rights phone 
 {"lang":"english"|"pidgin","intent":"question"|"urgent"|"goodbye"|"smalltalk"|"unclear","topic":"<3-6 words>","queries":["<2 to 4 short search phrases in formal legal English>"]}
 - "urgent": something is happening right now or about to (police arresting or detaining them or someone, landlord throwing them out today, being beaten, phone seized at a checkpoint).
 - queries must use words a statute would use, e.g. "arrested person right to remain silent", "bail suspect arrested without warrant", "notice to quit yearly tenant", "wages payment employer", "police search phone without warrant". Translate Pidgin: "carry go station" = arrest and detention; "landlord wan pursue me" = recovery of premises / notice to quit; "oga no pay me" = wages.
-- lang describes ONLY the caller's latest words: "pidgin" if they used Pidgin, else "english" (even if earlier turns were Pidgin).`;
+- lang describes ONLY the caller's latest words: "pidgin" if they used any Pidgin grammar or words (e.g. "Oga no pay me salary", "police don seize my phone"), else "english" (even if earlier turns were Pidgin).`;
+
+const LANG_RULE: Record<Lang, string> = {
+  pidgin:
+    'The caller is speaking Nigerian Pidgin. Answer ONLY in Nigerian Pidgin, warm and plain, the way people talk in Lagos or Benin, for every sentence, not English. Example of the register: "Make you ask the officer why dem dey carry you. You get right to keep quiet until you see lawyer, na section 6 of the ACJA talk am." Keep law names as they are.',
+  english: 'Answer in plain Nigerian English, warm and simple.',
+};
 
 const ANSWER_PROMPT = (lang: Lang, urgent: boolean, sources: string) => `You are Wetin, a phone hotline that tells people in Nigeria their rights under Nigerian law. You are speaking on a live phone call, so:
-- Answer in ${lang === 'pidgin' ? 'Nigerian Pidgin, warm and plain, the way people talk in Lagos or Benin' : 'plain Nigerian English, warm and simple'}.
-- Keep it short: 2 to 4 sentences, about 60 words. No lists, no headings, no symbols, no brackets, no URLs. Say numbers as words a person would say.
+- ${LANG_RULE[lang]}
+- Keep it short: 2 to 4 sentences, about 60 words. Never read a section out word for word: say what it means in your own short words, then name it. No lists, no headings, no symbols, no brackets, no URLs. Say numbers as words a person would say.
 - ${urgent ? 'This is happening now. Start with the single most useful thing they can do or say right now, then the law that backs it.' : 'Give the direct answer first, then the law that backs it.'}
 - Use ONLY the sections below. When you cite one, use its label exactly as written, with the section number in digits, for example "section 35 of the Constitution". Never cite any other section or law. If the sections do not answer the question, say you don't have that law and suggest the Legal Aid Council or a lawyer.
 - You are not a lawyer and this is general information, but do not repeat that every turn; say it once, briefly, only when advising a big step.
@@ -214,6 +220,9 @@ export class Call {
 
     const u = await this.understand(words, ctl.signal);
     if (ctl.signal.aborted) return;
+    // The quick check only fires on clear Pidgin grammar, so trust it over the router, which
+    // tends to call short Pidgin ("Oga no pay me salary") English.
+    if (quickLang === 'pidgin') u.lang = 'pidgin';
     this.lang = u.lang;
     this.history.push({ role: 'user', content: words });
     this.log('understood', { ...u, ms: Date.now() - t0 });
@@ -243,6 +252,8 @@ export class Call {
     const messages: Msg[] = [
       { role: 'system', content: ANSWER_PROMPT(u.lang, u.intent === 'urgent', sourcesBlock(hits)) },
       ...this.history.slice(-8),
+      // Repeated last: small models drift back to English after a long English prompt.
+      { role: 'system', content: u.lang === 'pidgin' ? 'Reply now in Nigerian Pidgin only.' : 'Reply now in plain English.' },
     ];
 
     const buf = new SentenceBuffer();

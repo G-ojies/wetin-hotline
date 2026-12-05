@@ -41,7 +41,10 @@ export function pinnedSections(text: string): { topics: string[]; sections: stri
 
 // Cheap, instant signals so the call never waits on a model for the obvious things.
 const PIDGIN = /\b(wetin|dey|wan|abeg|oga|una|dem|sabi|comot|wahala|na im|e don|no fit|i fit|make i|how far|abi|sef|o+)\b/i;
+/** Pidgin grammar that English does not use: "no pay me", "don seize", "carry me go", "for house". */
+const PIDGIN_GRAMMAR = /\b(no (pay|gree|give|answer|return|allow|let) (me|us|him|her|dem|am|una|my)|don (pay|carry|comot|collect|seize|beat|arrest|lock|pursue|sack|chop)|carry (me|am|us|him|her) go|for (house|station)\b(?! of)|i no (know|sabi|get|fit))\b/i;
 export function looksPidgin(text: string): boolean {
+  if (PIDGIN_GRAMMAR.test(text)) return true;
   return (text.match(new RegExp(PIDGIN, 'gi')) ?? []).length >= 1 && /\b(wetin|dey|wan|abeg|una|dem|sabi|comot|wahala|fit|make)\b/i.test(text);
 }
 

@@ -76,6 +76,11 @@ test('topics and quick signals', () => {
   assert.ok(pinnedSections('my landlord wan pursue me').topics.includes('tenancy'));
   assert.equal(looksPidgin('Police wan carry me go station, wetin I fit do?'), true);
   assert.equal(looksPidgin('My landlord says I must leave by tomorrow, can he do that?'), false);
+  assert.equal(looksPidgin('Oga no pay me salary for three months'), true);
+  assert.equal(looksPidgin('Police don seize my phone'), true);
+  assert.equal(looksPidgin('My employer has not paid me for two months, what can I do?'), false);
+  assert.equal(looksPidgin('There is no pay slip and I work for a company in Lagos'), false);
+  assert.equal(looksPidgin('I was at the office when the police came'), false);
   assert.equal(looksGoodbye('okay thank you bye'), true);
   assert.equal(looksGoodbye('thanks'), false);
   assert.equal(looksGoodbye('bye'), true);
