@@ -9,7 +9,7 @@
       │  ConversationRelay: speech-to-text, text-to-speech, turn-taking, barge-in
       │  WebSocket /relay  (JSON: setup, prompt, interrupt, dtmf  ⇄  text tokens, end)
       ▼
- ┌─────────────────────────────── Wetin server (Node.js, TypeScript) ───────────────────────────────┐
+ ┌──────────── Wetin server (TypeScript: Cloudflare Worker + one Durable Object per call) ──────────┐
  │                                                                                                  │
  │  prompt ─▶ 1. instant acknowledgement (English or Pidgin, from a local heuristic, ~50 ms)        │
  │            2. router model ──▶ { language, intent, search queries }   (2.5 s cap, then fallback) │
@@ -65,15 +65,29 @@ models are good at sounding sure. The check makes a wrong citation structurally 
 speak: the model can only name sections the server actually looked up, and the text message
 the caller receives lists exactly those sections, with their titles.
 
+## Where it runs
+
+The live line runs on **Cloudflare Workers**. The Worker answers `/twiml` and hands each call's
+WebSocket to a fresh **Durable Object**, which holds the connection and the call's timers for as
+long as the call lasts. Workers do not sleep between calls the way free web hosts do, so the
+first caller of the day does not wait for a cold start. The search index is built when a call's
+welcome greeting starts playing, not at Worker start-up, so the Worker itself starts in about
+10 ms.
+
+The same call code also runs as a plain Node.js server (`src/server.ts`) for local development
+and the simulator. Both hosts share `src/relay.ts`, so the call behaves identically on each.
+
 ## Files
 
 | File | Role |
 |---|---|
-| `src/server.ts` | HTTP (`/twiml`, `/health`) and the ConversationRelay WebSocket |
+| `src/relay.ts` | One ConversationRelay session (message handling, TwiML), shared by both hosts |
+| `cloudflare/worker.ts` | Cloudflare entry: `/twiml`, `/health`, and a Durable Object per call |
+| `src/server.ts` | Node.js entry: HTTP (`/twiml`, `/health`) and the ConversationRelay WebSocket |
 | `src/agent.ts` | Per-call state: acknowledgement, routing, retrieval, streamed answer, interrupts |
 | `src/citations.ts` | Spoken section labels, number-word normalisation, the citation checker, sentence buffer |
 | `src/topics.ts` | Core sections per common situation; quick Pidgin and goodbye detection |
-| `src/corpus.ts` | Loads the statute data and runs BM25 search |
+| `src/corpus.ts` | Loads the statute data on first use and runs BM25 search |
 | `src/llm.ts` | Streaming chat over any OpenAI-compatible API, with model fallback and timeouts |
 | `src/sms.ts` | End-of-call text summary |
 | `test/sim.ts` | Call simulator: plays a caller against the real server, with timings and interrupts |

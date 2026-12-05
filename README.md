@@ -60,10 +60,10 @@ http://localhost:8080`), then in the Twilio Console:
 
 Call the number.
 
-### Or run it on Cloudflare Workers
+### Or run it on Cloudflare Workers (how the live line runs)
 
 `cloudflare/` runs the same call code on Workers, with one Durable Object per call holding the
-WebSocket. It never sleeps between calls. Wrangler needs Node 22 or newer.
+WebSocket. It never sleeps between calls, so nobody waits for a cold start. Wrangler needs Node 22 or newer.
 
 ```sh
 cd cloudflare && npm install
