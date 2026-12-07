@@ -37,6 +37,10 @@ a landlord or an employer. A voice call works on any phone, with no data, no app
   as part of the landlord question before it.
 - **Text summary.** At the end of the call the caller gets an SMS listing the sections cited.
 - **Keypad.** Press 0 to have the last answer repeated more slowly.
+- **Optional decentralised retrieval.** With `SABI_GATEWAY_URL` set, each question also goes to
+  [Sabi](https://github.com/G-ojies/sabi-subnet), a Bittensor subnet where miners compete to find
+  the right statute section and every quote is checked word for word. Its answer joins local
+  search only if it is back in time; the call never waits on it.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how a call flows through the system.
 
@@ -105,6 +109,8 @@ npm run typecheck
 | `RELAY_HINTS` | Words to help recognition (Pidgin words and statute names by default) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `SMS_FROM` | Enable the end-of-call text message. `TWILIO_AUTH_TOKEN` also turns on signature checks: only requests signed by Twilio (`X-Twilio-Signature`) can fetch TwiML or open a call WebSocket |
 | `ROUTER_TIMEOUT_MS`, `FIRST_TOKEN_MS`, `IDLE_MS`, `STILL_CHECKING_MS` | Latency safeguards |
+| `SABI_GATEWAY_URL`, `SABI_GATEWAY_KEY` | Optional: a Sabi gateway (`python -m sabi.gateway`) to ask alongside local search, and its bearer key |
+| `SABI_TIMEOUT_MS`, `SABI_MIN_SUPPORT` | Longest wait for Sabi (default 2000) and the share of miner agreement a section needs (default 0.3) |
 | `QUIET_LINE_MS` | Silence after the agent finishes speaking before it asks "are you still there?" (default 10000) |
 
 ## Data

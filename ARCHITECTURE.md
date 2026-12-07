@@ -37,7 +37,11 @@
 4. **Retrieve.** For the situations people call about most (arrest and detention, searches,
    police violence, landlords, unpaid wages) a fixed set of core sections is always included,
    so the basics are right even if search misses. BM25 search (MiniSearch) over the statute
-   text fills the rest, up to nine sections.
+   text fills the rest, up to nine sections. If a Sabi gateway is configured, the caller's words
+   were sent to it when the turn began (in parallel with the router, with a hard timeout); up to
+   two sections its miners agree on, each with a quote checked against this same corpus (both
+   pin its SHA-256), go in after the core sections. Before the subnet has paid any incentive,
+   a section needs more than one miner behind it.
 5. **Answer, one sentence at a time.** The answer model sees only the retrieved sections, each
    with the label it must use when speaking ("section 35 of the Constitution"). Tokens stream
    into a sentence buffer. Each complete sentence goes through the citation checker, which
@@ -88,6 +92,7 @@ and the simulator. Both hosts share `src/relay.ts`, so the call behaves identica
 | `src/citations.ts` | Spoken section labels, number-word normalisation, the citation checker, sentence buffer |
 | `src/topics.ts` | Core sections per common situation; quick Pidgin and goodbye detection |
 | `src/corpus.ts` | Loads the statute data on first use and runs BM25 search |
+| `src/sabi.ts` | Optional client for the Sabi subnet gateway: timeout, agreement threshold, quote re-check |
 | `src/llm.ts` | Streaming chat over any OpenAI-compatible API, with model fallback and timeouts |
 | `src/sms.ts` | End-of-call text summary |
 | `src/twilio-signature.ts` | Checks `X-Twilio-Signature`, so only Twilio can start a call session |

@@ -4,6 +4,7 @@ import { search, getSection, type Hit } from './corpus.js';
 import { checkSentence, spokenLabel, SentenceBuffer } from './citations.js';
 import { streamChat, type Msg } from './llm.js';
 import { pinnedSections, looksPidgin, looksGoodbye } from './topics.js';
+import { askSabi, sabiEnabled, type SabiResult } from './sabi.js';
 
 export type Lang = 'english' | 'pidgin';
 
@@ -218,6 +219,9 @@ export class Call {
     const ack = pick(ACKS[quickLang]);
     this.speak(ack, false);
 
+    // The Sabi subnet (if configured) searches on the caller's own words while the router runs,
+    // so it costs no extra time; its result is only used if it is back by the time we need it.
+    const sabi: Promise<SabiResult> | null = sabiEnabled() ? askSabi(words, ctl.signal) : null;
     const u = await this.understand(words, ctl.signal);
     if (ctl.signal.aborted) return;
     // The quick check only fires on clear Pidgin grammar, so trust it over the router, which
@@ -244,10 +248,13 @@ export class Call {
     let pinned = pinnedSections([words, ...u.queries, u.topic].join(' '));
     if (!pinned.topics.length && prevUser.length) pinned = pinnedSections(prevUser.join(' ')); // follow-up keeps the topic
     const found = search(u.queries.length ? u.queries : [words], 5);
-    const ids = [...new Set([...pinned.sections, ...found.map((h) => h.section.id)])].slice(0, 9);
+    const fromSabi = sabi ? await sabi : null;
+    if (ctl.signal.aborted) return;
+    if (fromSabi) this.log('sabi', fromSabi);
+    const ids = [...new Set([...pinned.sections, ...(fromSabi?.ids ?? []), ...found.map((h) => h.section.id)])].slice(0, 9);
     const hits: Hit[] = ids.map((id) => ({ section: getSection(id)!, score: 0 }));
     const allowed = new Set(ids);
-    this.log('retrieved', { topics: pinned.topics, ids });
+    this.log('retrieved', { topics: pinned.topics, ids, sabi: fromSabi?.ids ?? null });
 
     const messages: Msg[] = [
       { role: 'system', content: ANSWER_PROMPT(u.lang, u.intent === 'urgent', sourcesBlock(hits)) },
