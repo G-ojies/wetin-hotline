@@ -113,7 +113,7 @@ export class SentenceBuffer {
     while ((m = re.exec(this.buf))) {
       const end = m.index + 1;
       const candidate = this.buf.slice(last, end);
-      if (/\b(?:s|ss|No|Cap|St|Mr|Mrs|Dr)\.$/.test(candidate)) continue; // abbreviation, keep going
+      if (/\b(?:s|ss|No|Cap|St|Mr|Mrs|Dr|e\.g|i\.e|etc|vs)\.$/i.test(candidate)) continue; // abbreviation, keep going
       if (candidate.trim()) out.push(candidate.trim());
       last = end;
     }

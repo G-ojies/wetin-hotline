@@ -98,3 +98,9 @@ test('end-of-call text lists the cited sections and nothing when none were cited
   assert.ok(textableNumber('+2348012345678'));
   assert.ok(!textableNumber('client:anonymous'));
 });
+
+test('does not split a sentence at e.g. or i.e.', () => {
+  const b = new SentenceBuffer();
+  const out = [...b.push('They can search only if the law allows it, e.g. if you agree. '), ...b.push('Ask for a lawyer. ')];
+  assert.deepEqual(out, ['They can search only if the law allows it, e.g. if you agree.', 'Ask for a lawyer.']);
+});

@@ -25,6 +25,11 @@ a landlord or an employer. A voice call works on any phone, with no data, no app
 - **It cannot invent a section.** Every sentence is checked before it is spoken. A sentence that
   cites a section the agent did not actually retrieve is dropped, including numbers said in
   words ("section thirty-five").
+- **It will not get a caller hurt.** When the caller is dealing with police or another official,
+  any sentence telling them to refuse, resist or run is dropped before it is spoken, even when
+  the law is on their side: Wetin tells them to stay calm, ask the reason, note names and the
+  station, and report it afterwards. A sentence that names a constitutional right but cites the
+  wrong section for it ("section 35 protects your privacy") is dropped too.
 - **English and Pidgin.** The agent answers in the language the caller used, and switches if the
   caller switches.
 - **No dead air.** A short acknowledgement is spoken within about 50 ms of the caller finishing,
@@ -92,7 +97,7 @@ Use `!interrupt` after an utterance to cut in as soon as the answer starts.
 ### Tests
 
 ```bash
-npm test          # citation checker, number words, topics, retrieval, SMS summary
+npm test          # citation checker, safety checks, number words, topics, retrieval, SMS summary
 npm run typecheck
 ```
 

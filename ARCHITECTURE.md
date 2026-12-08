@@ -46,7 +46,9 @@
    with the label it must use when speaking ("section 35 of the Constitution"). Tokens stream
    into a sentence buffer. Each complete sentence goes through the citation checker, which
    normalises spoken numbers ("thirty-five" → 35), finds every section reference, and drops the
-   sentence if any of them was not retrieved. Surviving sentences are sent to ConversationRelay
+   sentence if any of them was not retrieved. Two more checks (`src/safety.ts`) drop a sentence
+   that tells a caller facing police to refuse, resist or run, and one that names a
+   constitutional right but cites the wrong section for it. Surviving sentences are sent to ConversationRelay
    straight away, so speech starts after the first sentence, not after the whole answer.
 6. **If nothing survives** (or the law simply does not cover it) the caller is pointed to the
    Legal Aid Council or a lawyer instead of hearing a guess.
@@ -90,6 +92,7 @@ and the simulator. Both hosts share `src/relay.ts`, so the call behaves identica
 | `src/server.ts` | Node.js entry: HTTP (`/twiml`, `/health`) and the ConversationRelay WebSocket |
 | `src/agent.ts` | Per-call state: acknowledgement, routing, retrieval, streamed answer, interrupts |
 | `src/citations.ts` | Spoken section labels, number-word normalisation, the citation checker, sentence buffer |
+| `src/safety.ts` | Drops unsafe advice to callers facing officials, and rights cited to the wrong section |
 | `src/topics.ts` | Core sections per common situation; quick Pidgin and goodbye detection |
 | `src/corpus.ts` | Loads the statute data on first use and runs BM25 search |
 | `src/sabi.ts` | Optional client for the Sabi subnet gateway: timeout, agreement threshold, quote re-check |

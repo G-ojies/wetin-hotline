@@ -32,6 +32,12 @@ export const TOPICS: Topic[] = [
     match: /\b(salary|wage|wages|pay me|paid|oga|boss|employer|sack|fired|dismiss|overtime|annual leave|sick leave|maternity|pregnan)/i,
     sections: ['labour-act:15', 'labour-act:11', 'labour-act:5', 'labour-act:13', 'labour-act:18', 'labour-act:54'],
   },
+  {
+    name: 'online',
+    match: /\b(online|internet|social media|facebook|instagram|tiktok|whatsapp|twitter|post(?:ed|ing)? (?:my|am|me)|my (?:picture|pictures|photo|photos|video|videos|nude|number|data)|blackmail|harass|stalk|cyber|hack|impersonat|fake account)/i,
+    // privacy, cyberstalking, consent for using personal data, complaint to the data protection commission
+    sections: ['constitution:37', 'cybercrimes:24', 'ndpa:25', 'ndpa:46'],
+  },
 ];
 
 export function pinnedSections(text: string): { topics: string[]; sections: string[] } {
