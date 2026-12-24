@@ -108,3 +108,11 @@ test('does not split a sentence at e.g. or i.e.', () => {
   const out = [...b.push('They can search only if the law allows it, e.g. if you agree. '), ...b.push('Ask for a lawyer. ')];
   assert.deepEqual(out, ['They can search only if the law allows it, e.g. if you agree.', 'Ask for a lawyer.']);
 });
+
+test('typographic punctuation cannot hide a citation', () => {
+  const allowed = new Set(['child-rights:11', 'constitution:35']);
+  assert.equal(checkSentence('That comes from section 221 of the Child\u2019s Rights Act.', allowed).ok, false);
+  assert.equal(checkSentence('That is section thirty\u2011six of the Constitution.', allowed).ok, false);
+  assert.equal(checkSentence('That is section thirty\u2011five of the Constitution.', allowed).ok, true);
+  assert.deepEqual(checkSentence('Section 11 of the Child\u2019s Rights Act protects your child.', allowed).cited, ['child-rights:11']);
+});

@@ -6,7 +6,9 @@ export const SCOPE: Record<string, string> = {
   'child-rights:221':
     'Scope: this limits the sentences a court may give a child. It is not about discipline at home or in school.',
   'labour-act:54':
-    'Scope: subsection 4 says no employer may give a woman notice of dismissal during her maternity absence, or notice that ends during it. It says nothing about dismissal at other times.',
+    'Scope: subsection 4 says no employer may give a woman notice of dismissal during her maternity absence, or notice that ends during it. It says nothing about dismissal at other times, so do not say that sacking a pregnant worker is always illegal. Say what it protects, for example: "The Labour Act protects you from being given notice of dismissal while you are on maternity leave."',
+  'child-rights:11':
+    'Scope: do not give a flat yes or no about caning or flogging. Say what the section says, for example: "The Child\'s Rights Act says no child in the care of a school should suffer physical injury, abuse or degrading punishment."',
   'acja:30':
     'Scope: a recognizance is a written promise to appear, with or without sureties. It is not money paid to the police.',
   'ndpa:28':
@@ -25,4 +27,25 @@ export const ONLY_WHEN: Record<string, RegExp> = {
 export function citedOutOfScope(cited: string[], callerWords: string): string | null {
   for (const id of cited) if (ONLY_WHEN[id] && !ONLY_WHEN[id].test(callerWords)) return id;
   return null;
+}
+
+/**
+ * Flat verdicts the law does not give. When the caller's words match `when`, a sentence that is
+ * only a verdict like this is dropped, and the answer starts from what the section says instead.
+ */
+const VERDICTS: { when: RegExp; verdict: RegExp }[] = [
+  {
+    // Labour Act s.54 protects against notice of dismissal during maternity absence only.
+    when: /\b(pregnan|belle|maternity|expecting a baby)/i,
+    verdict: /\b(?:e no (?:dey )?legal|no be legal|(?:is|it's|that's|that is) not (?:legal|allowed|lawful)|illegal|unlawful|(?:cannot|can'?t|no fit|must not) (?:sack|fire|dismiss))\b/i,
+  },
+  {
+    // Child's Rights Act s.11 forbids physical injury and degrading punishment; it does not use the word flog.
+    when: /\b(flog|cane|caning|whip|spank|corporal)/i,
+    verdict: /\b(?:(?:cannot|can'?t|no fit|must not|may not|is not allowed to|are not allowed to) (?:flog|cane|whip|beat)|(?:flogging|caning) (?:is|na) (?:illegal|not allowed|banned))\b|^\s*(?:no|yes)[,.!]?\s*$/i,
+  },
+];
+
+export function flatVerdict(sentence: string, callerWords: string): boolean {
+  return VERDICTS.some((v) => v.when.test(callerWords) && v.verdict.test(sentence));
 }

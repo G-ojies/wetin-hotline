@@ -61,7 +61,20 @@ export function wordsToNumber(words: string): number | null {
 }
 
 /** Rewrites "section thirty five" as "section 35" so spelled-out citations are checked too. */
-export function normaliseSectionNumbers(text: string): string {
+/**
+ * Models write typographic punctuation ("Child\u2019s", "don\u2019t", "thirty\u2011five"). Every check
+ * reads a plain copy, or a statute name, a number or a safety pattern is missed and the sentence
+ * goes through unchecked.
+ */
+export function plainPunctuation(raw: string): string {
+  return raw
+    .replace(/[\u2018\u2019\u201B\u02BC\u2032]/g, "'")
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
+    .replace(/[\u00A0\u2007\u202F]/g, ' ');
+}
+
+export function normaliseSectionNumbers(raw: string): string {
+  const text = plainPunctuation(raw);
   const re = new RegExp(`\\b(sections?|s\\.)\\s+(${NUM_WORD}(?:[\\s-]+${NUM_WORD})*)\\b`, 'gi');
   return text.replace(re, (all, word: string, num: string) => {
     const trimmed = num.replace(/[\s-]+and$/i, '');

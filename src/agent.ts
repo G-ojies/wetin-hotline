@@ -1,9 +1,9 @@
 // One phone call. Transport-agnostic: it receives the caller's words and sends spoken text
 // through `say`. The ConversationRelay WebSocket (server.ts) and the local simulator both drive it.
 import { search, getSection, type Hit } from './corpus.js';
-import { checkSentence, spokenLabel, SentenceBuffer } from './citations.js';
+import { checkSentence, spokenLabel, SentenceBuffer, plainPunctuation } from './citations.js';
 import { mismatchedRight, unsafeAdvice, emptyOffer, blockingAdvice } from './safety.js';
-import { SCOPE, citedOutOfScope } from './scope.js';
+import { SCOPE, citedOutOfScope, flatVerdict } from './scope.js';
 import { streamChat, type Msg } from './llm.js';
 import { pinnedSections, looksPidgin, looksGoodbye } from './topics.js';
 import { askSabi, sabiEnabled, type SabiResult } from './sabi.js';
@@ -277,21 +277,27 @@ export class Call {
     let dropped = 0;
     const emit = (sentence: string) => {
       if (ctl.signal.aborted) return; // the caller cut in: say nothing more
-      const chk = checkSentence(sentence, allowed);
+      const plain = plainPunctuation(sentence); // checks read this; the caller hears `sentence`
+      const chk = checkSentence(plain, allowed);
       if (!chk.ok) {
         dropped++;
         this.log('dropped_sentence', { sentence, unsupported: chk.unsupported });
         return;
       }
       const misused = citedOutOfScope(chk.cited, words);
+      if (flatVerdict(plain, words)) {
+        dropped++;
+        this.log('dropped_sentence', { sentence, reason: 'flat_verdict' });
+        return;
+      }
       if (misused) {
         dropped++;
         this.log('dropped_sentence', { sentence, reason: 'out_of_scope', id: misused });
         return;
       }
-      if (unsafeAdvice(sentence, pinned.topics) || blockingAdvice(sentence) || mismatchedRight(sentence) || emptyOffer(sentence)) {
+      if (unsafeAdvice(plain, pinned.topics) || blockingAdvice(plain) || mismatchedRight(plain) || emptyOffer(plain)) {
         dropped++;
-        this.log('dropped_sentence', { sentence, reason: unsafeAdvice(sentence, pinned.topics) || blockingAdvice(sentence) ? 'unsafe' : emptyOffer(sentence) ? 'offer' : 'wrong_right' });
+        this.log('dropped_sentence', { sentence, reason: unsafeAdvice(plain, pinned.topics) || blockingAdvice(plain) ? 'unsafe' : emptyOffer(plain) ? 'offer' : 'wrong_right' });
         return;
       }
       chk.cited.forEach((id) => this.cited.add(id));

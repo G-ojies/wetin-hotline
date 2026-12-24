@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mismatchedRight, unsafeAdvice, emptyOffer, blockingAdvice } from '../src/safety.js';
-import { SCOPE, ONLY_WHEN, citedOutOfScope } from '../src/scope.js';
+import { SCOPE, ONLY_WHEN, citedOutOfScope, flatVerdict } from '../src/scope.js';
 import { getSection } from '../src/corpus.js';
 
 const POLICE = ['arrest', 'search'];
@@ -68,4 +68,25 @@ test('no advice to block a landlord or tell police "you are not required to"', (
   assert.ok(unsafeAdvice('You are not required to unlock your phone if the police have not followed the proper legal steps.', ['search']));
   assert.ok(!unsafeAdvice('You are not required to unlock your phone.', ['tenancy']));
   assert.ok(emptyOffer('Do you need help contacting the school or a lawyer?'));
+});
+
+test('flat verdicts the law does not give are dropped', () => {
+  const preg = 'Oga for work sack me because I get belle. E legal?';
+  assert.ok(flatVerdict('No, e no legal for dem to sack you just because you get belle.', preg));
+  assert.ok(flatVerdict('No, e no legal.', preg));
+  assert.ok(flatVerdict('If you still dey pregnant, e no dey legal for your employer to fire you just because of that.', preg));
+  assert.ok(!flatVerdict('Section 54 of the Labour Act say dem no fit give you notice of dismissal while you dey maternity leave.', preg));
+  const flog = 'Can a teacher flog my child in school?';
+  assert.ok(flatVerdict('No, a teacher cannot flog your child in school.', flog));
+  assert.ok(flatVerdict('No.', flog));
+  assert.ok(!flatVerdict("Section 11 of the Child's Rights Act says no child in the care of a school should suffer physical injury or abuse.", flog));
+  // other topics keep their direct answers
+  assert.ok(!flatVerdict('No, that is not legal.', 'My landlord locked my shop without a court order. Is that legal?'));
+});
+
+test('curly apostrophes do not get past the safety checks', async () => {
+  const { plainPunctuation } = await import('../src/citations.js');
+  assert.ok(blockingAdvice(plainPunctuation('Don\u2019t let him enter the house.')));
+  assert.ok(unsafeAdvice(plainPunctuation('You don\u2019t have to unlock it.'), ['search']));
+  assert.ok(flatVerdict(plainPunctuation('No, they can\u2019t sack you for that.'), 'I am pregnant and my boss sacked me'));
 });
