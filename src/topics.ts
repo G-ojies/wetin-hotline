@@ -7,7 +7,7 @@ export type Topic = { name: string; match: RegExp; sections: string[] };
 export const TOPICS: Topic[] = [
   {
     name: 'arrest',
-    match: /\b(arrest|detain|detention|custody|cell|station|carry (?:me|am|him|her|dem) go|lock (?:me|am|him|her) up|bail|remand|police|SARS|handcuff)/i,
+    match: /\b(arrest|detain|detention|custody|cell|station|held|hold (?:me|him|her|my|am)|without (?:a )?charg|charg(?:e|ed|ing) (?:me|him|her|am)|carry (?:me|am|him|her|dem) go|lock (?:me|am|him|her) up|bail|remand|police|SARS|handcuff)/i,
     // liberty (silence, lawyer, court within 24 or 48 hours), told why, humane treatment,
     // police bail, no arrest in place of someone else, remedy if held too long
     sections: ['constitution:35', 'acja:6', 'police-act:35', 'acja:8', 'acja:30', 'acja:7', 'police-act:64'],
@@ -16,6 +16,12 @@ export const TOPICS: Topic[] = [
     name: 'search',
     match: /\b(search|check my phone|my phone|checkpoint|seize|seized|collect (?:my|am)|warrant)/i,
     sections: ['constitution:37', 'police-act:50', 'police-act:51', 'police-act:58'],
+  },
+  {
+    name: 'child',
+    match: /\b(child|children|pikin|my son|my daughter|school|teacher|headmaster|principal|student|pupil)\b/i,
+    // dignity of the child (covers care by a parent or school authority), free primary education
+    sections: ['child-rights:11', 'child-rights:15'],
   },
   {
     name: 'beating',
@@ -37,6 +43,12 @@ export const TOPICS: Topic[] = [
     match: /\b(online|internet|social media|facebook|instagram|tiktok|whatsapp|twitter|post(?:ed|ing)? (?:my|am|me)|my (?:picture|pictures|photo|photos|video|videos|nude|number|data)|blackmail|harass|stalk|cyber|hack|impersonat|fake account)/i,
     // privacy, cyberstalking, consent for using personal data, complaint to the data protection commission
     sections: ['constitution:37', 'cybercrimes:24', 'ndpa:25', 'ndpa:46'],
+  },
+  {
+    name: 'data',
+    match: /\b(loan app|loan|lender|debt|my contacts|contact list|personal data|data protection|my (?:data|bvn|nin|details|information)|bvn|nin)\b/i,
+    // fair and lawful processing, lawful basis, consent, complaint to the data protection commission
+    sections: ['ndpa:24', 'ndpa:25', 'ndpa:26', 'ndpa:46', 'constitution:37'],
   },
 ];
 

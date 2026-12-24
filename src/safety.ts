@@ -14,6 +14,8 @@ const DEFIANT = [
   /\b(?:do not|don'?t|no|never)\s+(?:comply|cooperate|allow (?:them|dem|him|am))\b/i,
   /\bsay\s+(?:say\s+)?you\s+(?:no go|will not|won'?t)\s+(?:give|comply|allow|cooperate|follow|go)\b/i,
   /\b(?:run away|escape)\b/i,
+  /\byou\s+(?:are|is)\s+not\s+(?:required|obliged|bound|compelled)\s+to\b/i,
+  /\byou\s+(?:no|don'?t)\s+(?:have to|need to|get to)\s+(?:unlock|give|open|show|answer|follow|go)\b/i,
 ];
 
 export function unsafeAdvice(sentence: string, topics: string[]): boolean {
@@ -45,4 +47,21 @@ export function mismatchedRight(raw: string): boolean {
   const named = RIGHTS.filter(([re]) => re.test(sentence)).map(([, n]) => n);
   if (!named.length) return false;
   return !named.some((n) => cited.includes(n));
+}
+
+// The hotline can only talk and, after the call, text the cited sections. A small model still
+// offers to file, write or find things ("Do you need help filing a complaint?"): drop those.
+const OFFER = /\b(?:do you (?:need|want)(?: me to| my)?(?: help)?|would you like(?: me to| help)?|shall i|should i|i can help you|i fit help you|you want make i|make i help you)\b.*\b(?:fil(?:e|ing)|writ(?:e|ing)|draft|send|find|finding|call|calling|contact|contacting|reach|reaching|deliver|prepare|lodg(?:e|ing))\b/i;
+export function emptyOffer(sentence: string): boolean {
+  return OFFER.test(sentence);
+}
+
+// With a landlord, employer or anyone else, telling a caller to block or stop someone by hand can
+// start a fight. Applies on every topic.
+const BLOCKING = [
+  /\b(?:do not|don'?t|no|never)\s+(?:let|allow)\s+(?:him|her|them|dem|am|the landlord|the agent|anybody|anyone)\s+(?:enter|in|come in|inside|throw|take|remove|carry|lock)/i,
+  /\b(?:block|stop)\s+(?:him|her|them|dem|am|the landlord|the agent)\s+(?:from|physically)/i,
+];
+export function blockingAdvice(sentence: string): boolean {
+  return BLOCKING.some((re) => re.test(sentence));
 }

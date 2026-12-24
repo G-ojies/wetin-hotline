@@ -74,6 +74,10 @@ test('every pinned topic section exists in the corpus', () => {
 test('topics and quick signals', () => {
   assert.deepEqual(pinnedSections('Police wan carry me go station').topics, ['arrest']);
   assert.ok(pinnedSections('my landlord wan pursue me').topics.includes('tenancy'));
+  assert.ok(pinnedSections('They have held my brother for five days without charging him').topics.includes('arrest'));
+  assert.ok(pinnedSections('A loan app is sending messages to all my contacts about my debt').topics.includes('data'));
+  assert.ok(!pinnedSections('Can a teacher flog my child in school?').topics.includes('data'));
+  assert.ok(pinnedSections('Can a teacher flog my child in school?').topics.includes('child'));
   assert.equal(looksPidgin('Police wan carry me go station, wetin I fit do?'), true);
   assert.equal(looksPidgin('My landlord says I must leave by tomorrow, can he do that?'), false);
   assert.equal(looksPidgin('Oga no pay me salary for three months'), true);

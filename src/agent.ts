@@ -2,7 +2,8 @@
 // through `say`. The ConversationRelay WebSocket (server.ts) and the local simulator both drive it.
 import { search, getSection, type Hit } from './corpus.js';
 import { checkSentence, spokenLabel, SentenceBuffer } from './citations.js';
-import { mismatchedRight, unsafeAdvice } from './safety.js';
+import { mismatchedRight, unsafeAdvice, emptyOffer, blockingAdvice } from './safety.js';
+import { SCOPE, citedOutOfScope } from './scope.js';
 import { streamChat, type Msg } from './llm.js';
 import { pinnedSections, looksPidgin, looksGoodbye } from './topics.js';
 import { askSabi, sabiEnabled, type SabiResult } from './sabi.js';
@@ -42,6 +43,10 @@ const ANSWER_PROMPT = (lang: Lang, urgent: boolean, sources: string) => `You are
 - ${urgent ? 'This is happening now. Start with the single most useful thing they can do or say right now, then the law that backs it.' : 'Give the direct answer first, then the law that backs it.'}
 - Say only what a section's own text says. Never add duties, rights or steps that are not in that text, and never describe a section you are not sure about.
 - Safety first. Only when the caller is dealing with police, soldiers or another official: never tell them to refuse, resist, argue or run, even when the law is on their side; tell them to stay calm, ask politely for the reason, remember names, numbers and the station, and ask for a lawyer or report it afterwards.
+- With a landlord, employer or anyone else who is not an official: never advise blocking them, using force or confronting them; if the caller is threatened, tell them to call the police, and for the dispute itself, a court, a lawyer or the Legal Aid Council.
+- Police bail under section 30 of the Administration of Criminal Justice Act is a recognizance: a written promise, with or without sureties, to come back or go to court. It is not money handed to an officer. Never tell a caller to pay money to the police.
+- Only say something is legal or illegal when a section below says so directly; otherwise say what the section does say.
+- Never offer to do anything you cannot do on this call: you cannot file, write, send or deliver anything. The caller gets a text of the sections you cite after the call, so you may mention that.
 - If someone else is threatening, blackmailing or harassing the caller: tell them not to pay or reply, to keep screenshots and messages as evidence, and to report to the police; never suggest talking to or reasoning with the person.
 - Use ONLY the sections below. When you cite one, use its label exactly as written, with the section number in digits, for example "section 35 of the Constitution". Never cite any other section or law. If the sections do not answer the question, say you don't have that law and suggest the Legal Aid Council or a lawyer.
 - You are not a lawyer and this is general information, but do not repeat that every turn; say it once, briefly, only when advising a big step.
@@ -95,7 +100,7 @@ function parseJson(text: string): Understanding | null {
 
 function sourcesBlock(hits: Hit[]): string {
   return hits
-    .map((h) => `[${spokenLabel(h.section.id)}] (${h.section.title})\n${h.section.text.slice(0, 900)}`)
+    .map((h) => `[${spokenLabel(h.section.id)}] (${h.section.title})\n${h.section.text.slice(0, 900)}${SCOPE[h.section.id] ? `\n${SCOPE[h.section.id]}` : ''}`)
     .join('\n\n');
 }
 
@@ -278,9 +283,15 @@ export class Call {
         this.log('dropped_sentence', { sentence, unsupported: chk.unsupported });
         return;
       }
-      if (unsafeAdvice(sentence, pinned.topics) || mismatchedRight(sentence)) {
+      const misused = citedOutOfScope(chk.cited, words);
+      if (misused) {
         dropped++;
-        this.log('dropped_sentence', { sentence, reason: unsafeAdvice(sentence, pinned.topics) ? 'unsafe' : 'wrong_right' });
+        this.log('dropped_sentence', { sentence, reason: 'out_of_scope', id: misused });
+        return;
+      }
+      if (unsafeAdvice(sentence, pinned.topics) || blockingAdvice(sentence) || mismatchedRight(sentence) || emptyOffer(sentence)) {
+        dropped++;
+        this.log('dropped_sentence', { sentence, reason: unsafeAdvice(sentence, pinned.topics) || blockingAdvice(sentence) ? 'unsafe' : emptyOffer(sentence) ? 'offer' : 'wrong_right' });
         return;
       }
       chk.cited.forEach((id) => this.cited.add(id));
