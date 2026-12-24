@@ -51,7 +51,7 @@ export function mismatchedRight(raw: string): boolean {
 
 // The hotline can only talk and, after the call, text the cited sections. A small model still
 // offers to file, write or find things ("Do you need help filing a complaint?"): drop those.
-const OFFER = /\b(?:do you (?:need|want)(?: me to| my)?(?: help)?|would you like(?: me to| help)?|shall i|should i|i can help you|i fit help you|you want make i|make i help you)\b.*\b(?:fil(?:e|ing)|writ(?:e|ing)|draft|send|find|finding|call|calling|contact|contacting|reach|reaching|deliver|prepare|lodg(?:e|ing))\b/i;
+const OFFER = /\b(?:do you (?:need|want)(?: me to| my)?(?: help)?(?: (?:with )?how to (?:talk|speak|write))?|would you like(?: me to| help)?|shall i|should i|i can help you|i fit help you|you want make i|make i help you)\b.*\b(?:fil(?:e|ing)|writ(?:e|ing)|draft|send|find|finding|call|calling|contact|contacting|reach|reaching|deliver|prepare|lodg(?:e|ing))\b/i;
 export function emptyOffer(sentence: string): boolean {
   return OFFER.test(sentence);
 }

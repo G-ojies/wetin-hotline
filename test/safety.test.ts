@@ -90,3 +90,10 @@ test('curly apostrophes do not get past the safety checks', async () => {
   assert.ok(unsafeAdvice(plainPunctuation('You don\u2019t have to unlock it.'), ['search']));
   assert.ok(flatVerdict(plainPunctuation('No, they can\u2019t sack you for that.'), 'I am pregnant and my boss sacked me'));
 });
+
+test('pregnancy and flogging questions get a steer', async () => {
+  const { verdictGuide } = await import('../src/scope.js');
+  assert.match(verdictGuide('Oga sack me because I get belle')!, /section 54/);
+  assert.match(verdictGuide('Can a teacher flog my child?')!, /section 11/);
+  assert.equal(verdictGuide('My landlord locked my shop'), null);
+});

@@ -3,7 +3,7 @@
 import { search, getSection, type Hit } from './corpus.js';
 import { checkSentence, spokenLabel, SentenceBuffer, plainPunctuation } from './citations.js';
 import { mismatchedRight, unsafeAdvice, emptyOffer, blockingAdvice } from './safety.js';
-import { SCOPE, citedOutOfScope, flatVerdict } from './scope.js';
+import { SCOPE, citedOutOfScope, flatVerdict, verdictGuide } from './scope.js';
 import { streamChat, type Msg } from './llm.js';
 import { pinnedSections, looksPidgin, looksGoodbye } from './topics.js';
 import { askSabi, sabiEnabled, type SabiResult } from './sabi.js';
@@ -267,6 +267,7 @@ export class Call {
 
     const messages: Msg[] = [
       { role: 'system', content: ANSWER_PROMPT(u.lang, u.intent === 'urgent', sourcesBlock(hits)) },
+      ...(verdictGuide(words) ? [{ role: 'system' as const, content: `${verdictGuide(words)!} ${u.lang === 'pidgin' ? 'Say it in Nigerian Pidgin.' : ''}`.trim() }] : []),
       ...this.history.slice(-8),
       // Repeated last: small models drift back to English after a long English prompt.
       { role: 'system', content: u.lang === 'pidgin' ? 'Reply now in Nigerian Pidgin only.' : 'Reply now in plain English.' },
